@@ -234,7 +234,7 @@
             justify-content: flex-start;
             color: white;
             text-align: center;
-            padding: 30px 20px;
+            padding: 24px 20px;
             z-index: 300;
             overflow-y: auto;
         }
@@ -250,7 +250,62 @@
         .start-screen p {
             font-size: 0.9rem;
             color: #eef6ff;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
+        }
+
+        /* BGM & 효과음 개별 볼륨 조절 박스 */
+        .volume-box {
+            width: 100%;
+            max-width: 320px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 2px solid #c9382b;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .volume-title {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #ffe66d;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .volume-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            font-size: 0.84rem;
+            color: #eef6ff;
+        }
+        .volume-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .volume-label {
+            width: 72px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .volume-slider {
+            flex: 1;
+            accent-color: #ff6b57;
+            cursor: pointer;
+            height: 20px;
+        }
+
+        .volume-value {
+            width: 40px;
+            text-align: right;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #ffe66d;
+            flex-shrink: 0;
         }
 
         /* 오늘의 기록 10개 목록 창 */
@@ -261,8 +316,8 @@
             border: 2px solid #c9382b;
             border-radius: 12px;
             padding: 10px;
-            margin-bottom: 20px;
-            max-height: 200px;
+            margin-bottom: 16px;
+            max-height: 185px;
             overflow-y: auto;
         }
 
@@ -299,7 +354,7 @@
             font-weight: 900;
             cursor: pointer;
             box-shadow: 0 4px 0 #87180f;
-            margin-bottom: 15px;
+            margin-bottom: 14px;
         }
         .btn-main:active {
             transform: translateY(2px);
@@ -491,6 +546,21 @@
         
         <button class="btn-main" onclick="startGame()">당근 수확 시작하기</button>
 
+        <!-- BGM & 효과음 개별 볼륨 조절 -->
+        <div class="volume-box">
+            <div class="volume-title">🎚️ 사운드 볼륨 개별 설정</div>
+            <div class="volume-row">
+                <span class="volume-label">🎵 BGM</span>
+                <input type="range" class="volume-slider" id="bgmVolumeSlider" min="0" max="100" step="1" oninput="handleBgmVolumeChange(this.value)">
+                <span class="volume-value" id="bgmVolumeValue">45%</span>
+            </div>
+            <div class="volume-row">
+                <span class="volume-label">🔔 효과음</span>
+                <input type="range" class="volume-slider" id="sfxVolumeSlider" min="0" max="100" step="1" oninput="handleSfxVolumeChange(this.value)" onchange="previewSfxVolume()">
+                <span class="volume-value" id="sfxVolumeValue">70%</span>
+            </div>
+        </div>
+
         <!-- 오늘 기록 10개 목록 박스 -->
         <div class="history-box">
             <div class="history-title">📋 오늘의 도전 기록 (최신 10개)</div>
@@ -515,6 +585,7 @@
     const COLS = 6;
     const GAME_DURATION = 60; // 1분 (60초)
     const BGM_FILE_PATH = './bgm.mp3';
+    const VOLUME_STORAGE_KEY = 'carrot_volume_settings';
     
     const NUMBER_WEIGHTS = [
         { num: 1, weight: 16 },
@@ -540,12 +611,13 @@
 
     // 사운드(BGM & 효과음) 관리 상태
     let isSoundEnabled = true;
+    let bgmVolume = 0.45; // 0.0 ~ 1.0
+    let sfxVolume = 0.70; // 0.0 ~ 1.0 (효과음 배율)
     let audioCtx = null;
 
     const bgmAudio = new Audio(BGM_FILE_PATH);
     bgmAudio.loop = true;
     bgmAudio.preload = 'auto';
-    bgmAudio.volume = 0.45; // BGM 볼륨 (0.0 ~ 1.0)
 
     const gridElement = document.getElementById('grid');
     const scoreBoard = document.getElementById('score-board');
@@ -558,6 +630,67 @@
     const startScreen = document.getElementById('startScreen');
     const historyListElement = document.getElementById('historyList');
     const soundToggleBtn = document.getElementById('soundToggleBtn');
+    const bgmVolumeSlider = document.getElementById('bgmVolumeSlider');
+    const sfxVolumeSlider = document.getElementById('sfxVolumeSlider');
+    const bgmVolumeValue = document.getElementById('bgmVolumeValue');
+    const sfxVolumeValue = document.getElementById('sfxVolumeValue');
+
+    function loadVolumeSettings() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(VOLUME_STORAGE_KEY) || '{}');
+            if (typeof saved.bgm === 'number' && saved.bgm >= 0 && saved.bgm <= 1) {
+                bgmVolume = saved.bgm;
+            }
+            if (typeof saved.sfx === 'number' && saved.sfx >= 0 && saved.sfx <= 1) {
+                sfxVolume = saved.sfx;
+            }
+        } catch (_) {}
+        applyVolumesToAudio();
+        syncVolumeSlidersUI();
+    }
+
+    function saveVolumeSettings() {
+        try {
+            localStorage.setItem(VOLUME_STORAGE_KEY, JSON.stringify({
+                bgm: bgmVolume,
+                sfx: sfxVolume
+            }));
+        } catch (_) {}
+    }
+
+    function applyVolumesToAudio() {
+        bgmAudio.volume = isSoundEnabled ? bgmVolume : 0;
+    }
+
+    function syncVolumeSlidersUI() {
+        const bgmPercent = Math.round(bgmVolume * 100);
+        const sfxPercent = Math.round(sfxVolume * 100);
+        if (bgmVolumeSlider) bgmVolumeSlider.value = bgmPercent;
+        if (sfxVolumeSlider) sfxVolumeSlider.value = sfxPercent;
+        if (bgmVolumeValue) bgmVolumeValue.innerText = `${bgmPercent}%`;
+        if (sfxVolumeValue) sfxVolumeValue.innerText = `${sfxPercent}%`;
+    }
+
+    function handleBgmVolumeChange(val) {
+        const percent = Math.max(0, Math.min(100, Number(val)));
+        bgmVolume = percent / 100;
+        if (bgmVolumeValue) bgmVolumeValue.innerText = `${percent}%`;
+        applyVolumesToAudio();
+        saveVolumeSettings();
+    }
+
+    function handleSfxVolumeChange(val) {
+        const percent = Math.max(0, Math.min(100, Number(val)));
+        sfxVolume = percent / 100;
+        if (sfxVolumeValue) sfxVolumeValue.innerText = `${percent}%`;
+        saveVolumeSettings();
+    }
+
+    function previewSfxVolume() {
+        if (!isSoundEnabled || sfxVolume <= 0) return;
+        initAudioContext();
+        playTone(783.99, 0.12, 'sine', 0.08, 0);
+    }
 
     function initAudioContext() {
         if (!audioCtx) {
@@ -571,8 +704,9 @@
         }
     }
 
-    function playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0) {
-        if (!isSoundEnabled || !audioCtx || freq <= 0) return;
+    function playTone(freq, duration, type = 'sine', baseVolume = 0.08, delay = 0) {
+        const finalVolume = baseVolume * sfxVolume;
+        if (!isSoundEnabled || !audioCtx || freq <= 0 || finalVolume <= 0.0001) return;
         const startTime = audioCtx.currentTime + delay;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -581,7 +715,7 @@
         osc.frequency.setValueAtTime(freq, startTime);
 
         gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.012);
+        gain.gain.exponentialRampToValueAtTime(finalVolume, startTime + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
         osc.connect(gain);
@@ -593,11 +727,11 @@
 
     function playHarvestSuccessSound() {
         initAudioContext();
-        // 더 맑고 투명한 벨 톤 (볼륨을 살짝 줄인 버전)
+        // 더 맑고 투명한 벨 톤
         const notes = [
-            { freq: 659.25, delay: 0.00, dur: 0.20, vol: 0.055 },    // E5
-            { freq: 987.77, delay: 0.05, dur: 0.24, vol: 0.055 },    // B5
-            { freq: 1318.51, delay: 0.10, dur: 0.34, vol: 0.06 }     // E6
+            { freq: 659.25, delay: 0.00, dur: 0.20, vol: 0.075 },    // E5
+            { freq: 987.77, delay: 0.05, dur: 0.24, vol: 0.075 },    // B5
+            { freq: 1318.51, delay: 0.10, dur: 0.34, vol: 0.085 }     // E6
         ];
 
         notes.forEach(n => {
@@ -608,19 +742,20 @@
 
     function playHarvestFailSound() {
         initAudioContext();
-        playTone(220.00, 0.11, 'sine', 0.065, 0);
-        playTone(174.61, 0.12, 'sine', 0.06, 0.05);
+        playTone(220.00, 0.11, 'sine', 0.09, 0);
+        playTone(174.61, 0.12, 'sine', 0.08, 0.05);
     }
 
     function playGameOverSound() {
         initAudioContext();
-        playTone(523.25, 0.16, 'triangle', 0.085, 0);
-        playTone(440.00, 0.16, 'triangle', 0.085, 0.14);
-        playTone(349.23, 0.28, 'triangle', 0.095, 0.28);
+        playTone(523.25, 0.16, 'triangle', 0.11, 0);
+        playTone(440.00, 0.16, 'triangle', 0.11, 0.14);
+        playTone(349.23, 0.28, 'triangle', 0.12, 0.28);
     }
 
     function startBgm() {
-        if (!isSoundEnabled) return;
+        applyVolumesToAudio();
+        if (!isSoundEnabled || bgmVolume <= 0) return;
         bgmAudio.play().catch(() => {});
     }
 
@@ -637,12 +772,13 @@
     function toggleSound() {
         isSoundEnabled = !isSoundEnabled;
         updateSoundButtonUI();
+        applyVolumesToAudio();
 
         if (!isSoundEnabled) {
             stopBgm();
         } else {
             initAudioContext();
-            playTone(659.25, 0.12, 'triangle', 0.075, 0);
+            playTone(659.25, 0.12, 'triangle', 0.09, 0);
             if (isPlaying) {
                 startBgm();
             }
@@ -953,6 +1089,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+        loadVolumeSettings();
         renderHistoryUI();
         updateSoundButtonUI();
     });

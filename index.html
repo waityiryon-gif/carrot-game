@@ -514,6 +514,7 @@
     const ROWS = 10;
     const COLS = 6;
     const GAME_DURATION = 60; // 1분 (60초)
+    const BGM_FILE_PATH = './bgm.wav'; // index.html과 같은 폴더에 올린 wav/mp3 파일명으로 변경 가능
     
     const NUMBER_WEIGHTS = [
         { num: 1, weight: 16 },
@@ -540,20 +541,11 @@
     // 사운드(BGM & 효과음) 관리 상태
     let isSoundEnabled = true;
     let audioCtx = null;
-    let bgmTimer = null;
-    let bgmStep = 0;
 
-    // 크리스마스 감성 오르골 멜로디 (주파수 Hz, 0은 쉼표)
-    const CHRISTMAS_BGM_NOTES = [
-        659.25, 659.25, 659.25, 0,
-        659.25, 659.25, 659.25, 0,
-        659.25, 783.99, 523.25, 587.33,
-        659.25, 0, 0, 0,
-        698.46, 698.46, 698.46, 698.46,
-        698.46, 659.25, 659.25, 659.25,
-        659.25, 587.33, 587.33, 659.25,
-        587.33, 0, 783.99, 0
-    ];
+    const bgmAudio = new Audio(BGM_FILE_PATH);
+    bgmAudio.loop = true;
+    bgmAudio.preload = 'auto';
+    bgmAudio.volume = 0.45; // BGM 볼륨 (0.0 ~ 1.0)
 
     const gridElement = document.getElementById('grid');
     const scoreBoard = document.getElementById('score-board');
@@ -601,8 +593,17 @@
 
     function playHarvestSuccessSound() {
         initAudioContext();
-        playTone(587.33, 0.14, 'triangle', 0.12, 0);     // D5
-        playTone(880.00, 0.22, 'triangle', 0.13, 0.07);  // A5
+        // 맑은 글로켄슈필/벨 톤 (옥타브 배음으로 투명감 강화)
+        const notes = [
+            { freq: 587.33, delay: 0.00, dur: 0.22, vol: 0.11 },     // D5
+            { freq: 739.99, delay: 0.055, dur: 0.24, vol: 0.11 },    // F#5
+            { freq: 880.00, delay: 0.11, dur: 0.34, vol: 0.12 }      // A5
+        ];
+
+        notes.forEach(n => {
+            playTone(n.freq, n.dur, 'sine', n.vol, n.delay);
+            playTone(n.freq * 2, n.dur * 0.7, 'sine', n.vol * 0.28, n.delay);
+        });
     }
 
     function playHarvestFailSound() {
@@ -619,26 +620,13 @@
     }
 
     function startBgm() {
-        stopBgm();
         if (!isSoundEnabled) return;
-        initAudioContext();
-        bgmStep = 0;
-
-        bgmTimer = setInterval(() => {
-            if (!isSoundEnabled || !isPlaying) return;
-            const note = CHRISTMAS_BGM_NOTES[bgmStep % CHRISTMAS_BGM_NOTES.length];
-            if (note > 0) {
-                playTone(note, 0.26, 'sine', 0.032, 0);
-            }
-            bgmStep++;
-        }, 290);
+        bgmAudio.play().catch(() => {});
     }
 
     function stopBgm() {
-        if (bgmTimer) {
-            clearInterval(bgmTimer);
-            bgmTimer = null;
-        }
+        bgmAudio.pause();
+        bgmAudio.currentTime = 0;
     }
 
     function updateSoundButtonUI() {
@@ -684,10 +672,8 @@
         const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-        // 새 기록 추가 (가장 위로)
         list.unshift({ time: timeStr, score: currentScore });
 
-        // 최대 10개까지만 유지
         if (list.length > 10) {
             list = list.slice(0, 10);
         }
@@ -939,7 +925,6 @@
         stopBgm();
         playGameOverSound();
         
-        // 기록 저장 및 최신 10개 목록 갱신
         saveCurrentGameRecordIfNeeded();
         const dailyBest = getTodayBest();
 
@@ -967,7 +952,6 @@
         gameOverModal.style.display = 'flex';
     }
 
-    // 최초 접속 시 대기화면의 기록 목록 및 사운드 버튼 상태 렌더링
     window.addEventListener('DOMContentLoaded', () => {
         renderHistoryUI();
         updateSoundButtonUI();

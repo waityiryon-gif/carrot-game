@@ -76,11 +76,11 @@
         }
 
         .btn-exit {
-            flex: 0.75;
+            flex: 0.72;
             padding: 6px 4px;
             font-weight: 800;
             color: #6b1f17;
-            font-size: 0.88rem;
+            font-size: 0.85rem;
             line-height: 1.2;
             cursor: pointer;
             text-align: center;
@@ -90,8 +90,23 @@
             box-shadow: 0 1px 0 #5e1b14;
         }
 
+        .btn-sound {
+            flex: 0.58;
+            padding: 6px 2px;
+            font-weight: 800;
+            color: #6b1f17;
+            font-size: 0.82rem;
+            line-height: 1.2;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn-sound:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #5e1b14;
+        }
+
         .stat-box {
-            flex: 1.25;
+            flex: 1.15;
             padding: 12px 5px 5px 5px;
         }
 
@@ -102,7 +117,7 @@
             color: #fff;
             font-size: 0.76rem;
             font-weight: bold;
-            padding: 2px 12px;
+            padding: 2px 10px;
             border-radius: 10px;
             white-space: nowrap;
         }
@@ -450,6 +465,9 @@
             <div class="ui-box btn-exit" onclick="returnToStart()">
                 🏠<br>메인으로
             </div>
+            <div class="ui-box btn-sound" id="soundToggleBtn" onclick="toggleSound()">
+                🔊<br>소리 ON
+            </div>
             <div class="ui-box stat-box">
                 <div class="stat-label">판매수</div>
                 <div class="stat-value" id="score-board">0</div>
@@ -514,9 +532,28 @@
     let timeLeft = GAME_DURATION;
     let timerInterval = null;
     let isPlaying = false;
+    let hasSavedCurrentGame = false;
 
     let startX = 0, startY = 0, endX = 0, endY = 0;
     let isDragging = false;
+
+    // 사운드(BGM & 효과음) 관리 상태
+    let isSoundEnabled = true;
+    let audioCtx = null;
+    let bgmTimer = null;
+    let bgmStep = 0;
+
+    // 크리스마스 감성 오르골 멜로디 (주파수 Hz, 0은 쉼표)
+    const CHRISTMAS_BGM_NOTES = [
+        659.25, 659.25, 659.25, 0,
+        659.25, 659.25, 659.25, 0,
+        659.25, 783.99, 523.25, 587.33,
+        659.25, 0, 0, 0,
+        698.46, 698.46, 698.46, 698.46,
+        698.46, 659.25, 659.25, 659.25,
+        659.25, 587.33, 587.33, 659.25,
+        587.33, 0, 783.99, 0
+    ];
 
     const gridElement = document.getElementById('grid');
     const scoreBoard = document.getElementById('score-board');
@@ -528,6 +565,101 @@
     const dailyBestScoreElement = document.getElementById('dailyBestScore');
     const startScreen = document.getElementById('startScreen');
     const historyListElement = document.getElementById('historyList');
+    const soundToggleBtn = document.getElementById('soundToggleBtn');
+
+    function initAudioContext() {
+        if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                audioCtx = new AudioContextClass();
+            }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0) {
+        if (!isSoundEnabled || !audioCtx || freq <= 0) return;
+        const startTime = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.02);
+    }
+
+    function playHarvestSuccessSound() {
+        initAudioContext();
+        playTone(587.33, 0.14, 'triangle', 0.12, 0);     // D5
+        playTone(880.00, 0.22, 'triangle', 0.13, 0.07);  // A5
+    }
+
+    function playHarvestFailSound() {
+        initAudioContext();
+        playTone(220.00, 0.11, 'sine', 0.08, 0);
+        playTone(174.61, 0.12, 'sine', 0.07, 0.05);
+    }
+
+    function playGameOverSound() {
+        initAudioContext();
+        playTone(523.25, 0.16, 'triangle', 0.1, 0);
+        playTone(440.00, 0.16, 'triangle', 0.1, 0.14);
+        playTone(349.23, 0.28, 'triangle', 0.11, 0.28);
+    }
+
+    function startBgm() {
+        stopBgm();
+        if (!isSoundEnabled) return;
+        initAudioContext();
+        bgmStep = 0;
+
+        bgmTimer = setInterval(() => {
+            if (!isSoundEnabled || !isPlaying) return;
+            const note = CHRISTMAS_BGM_NOTES[bgmStep % CHRISTMAS_BGM_NOTES.length];
+            if (note > 0) {
+                playTone(note, 0.26, 'sine', 0.032, 0);
+            }
+            bgmStep++;
+        }, 290);
+    }
+
+    function stopBgm() {
+        if (bgmTimer) {
+            clearInterval(bgmTimer);
+            bgmTimer = null;
+        }
+    }
+
+    function updateSoundButtonUI() {
+        if (!soundToggleBtn) return;
+        soundToggleBtn.innerHTML = isSoundEnabled ? '🔊<br>소리 ON' : '🔇<br>소리 OFF';
+    }
+
+    function toggleSound() {
+        isSoundEnabled = !isSoundEnabled;
+        updateSoundButtonUI();
+
+        if (!isSoundEnabled) {
+            stopBgm();
+        } else {
+            initAudioContext();
+            playTone(659.25, 0.12, 'triangle', 0.09, 0);
+            if (isPlaying) {
+                startBgm();
+            }
+        }
+    }
 
     function getTodayString() {
         const d = new Date();
@@ -562,6 +694,13 @@
 
         localStorage.setItem('carrot_daily_history', JSON.stringify({ date: today, list: list }));
         return list;
+    }
+
+    // 현재 판 기록을 중복 없이 한 번만 저장
+    function saveCurrentGameRecordIfNeeded() {
+        if (hasSavedCurrentGame) return;
+        hasSavedCurrentGame = true;
+        addRecord(score);
     }
 
     // 대기 화면에 기록 10개 렌더링하기
@@ -609,18 +748,26 @@
 
     function returnToStart() {
         if (timerInterval) clearInterval(timerInterval);
+        stopBgm();
+        if (isPlaying) {
+            saveCurrentGameRecordIfNeeded();
+        }
         isPlaying = false;
+        isDragging = false;
+        selectionBox.style.display = 'none';
         gameOverModal.style.display = 'none';
         renderHistoryUI();
         startScreen.style.display = 'flex';
     }
 
     function startGame() {
+        initAudioContext();
         startScreen.style.display = 'none';
         gameOverModal.style.display = 'none';
         specialMessage.style.display = 'none';
         score = 0;
         timeLeft = GAME_DURATION;
+        hasSavedCurrentGame = false;
         scoreBoard.innerText = score;
         updateTimerText();
         
@@ -629,6 +776,8 @@
 
         if (timerInterval) clearInterval(timerInterval);
         isPlaying = true;
+        startBgm();
+
         timerInterval = setInterval(() => {
             timeLeft--;
             updateTimerText();
@@ -678,6 +827,7 @@
 
     function handleStart(e) {
         if (!isPlaying) return;
+        initAudioContext();
         isDragging = true;
         const coords = getClientCoords(e);
         const rect = gameContainer.getBoundingClientRect();
@@ -776,16 +926,21 @@
             });
             score += coordsList.length;
             scoreBoard.innerText = score;
+            playHarvestSuccessSound();
             renderGrid();
+        } else if (coordsList.length > 0) {
+            playHarvestFailSound();
         }
     }
 
     function endGame() {
         isPlaying = false;
         clearInterval(timerInterval);
+        stopBgm();
+        playGameOverSound();
         
         // 기록 저장 및 최신 10개 목록 갱신
-        addRecord(score);
+        saveCurrentGameRecordIfNeeded();
         const dailyBest = getTodayBest();
 
         document.getElementById('finalScore').innerText = `총 판매수: ${score}개`;
@@ -812,9 +967,10 @@
         gameOverModal.style.display = 'flex';
     }
 
-    // 최초 접속 시 대기화면의 기록 목록 렌더링
+    // 최초 접속 시 대기화면의 기록 목록 및 사운드 버튼 상태 렌더링
     window.addEventListener('DOMContentLoaded', () => {
         renderHistoryUI();
+        updateSoundButtonUI();
     });
 </script>
 </body>

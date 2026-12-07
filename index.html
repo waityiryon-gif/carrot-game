@@ -514,7 +514,7 @@
     const ROWS = 10;
     const COLS = 6;
     const GAME_DURATION = 60; // 1분 (60초)
-    const BGM_FILE_PATH = './bgm.wav'; // index.html과 같은 폴더에 올린 wav/mp3 파일명으로 변경 가능
+    const BGM_FILE_PATH = './bgm.mp3';
     
     const NUMBER_WEIGHTS = [
         { num: 1, weight: 16 },
@@ -581,7 +581,7 @@
         osc.frequency.setValueAtTime(freq, startTime);
 
         gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
+        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
         osc.connect(gain);
@@ -593,30 +593,30 @@
 
     function playHarvestSuccessSound() {
         initAudioContext();
-        // 맑은 글로켄슈필/벨 톤 (옥타브 배음으로 투명감 강화)
+        // 더 맑고 투명한 벨 톤 (볼륨을 살짝 줄인 버전)
         const notes = [
-            { freq: 587.33, delay: 0.00, dur: 0.22, vol: 0.11 },     // D5
-            { freq: 739.99, delay: 0.055, dur: 0.24, vol: 0.11 },    // F#5
-            { freq: 880.00, delay: 0.11, dur: 0.34, vol: 0.12 }      // A5
+            { freq: 659.25, delay: 0.00, dur: 0.20, vol: 0.055 },    // E5
+            { freq: 987.77, delay: 0.05, dur: 0.24, vol: 0.055 },    // B5
+            { freq: 1318.51, delay: 0.10, dur: 0.34, vol: 0.06 }     // E6
         ];
 
         notes.forEach(n => {
             playTone(n.freq, n.dur, 'sine', n.vol, n.delay);
-            playTone(n.freq * 2, n.dur * 0.7, 'sine', n.vol * 0.28, n.delay);
+            playTone(n.freq * 2, n.dur * 0.65, 'sine', n.vol * 0.22, n.delay);
         });
     }
 
     function playHarvestFailSound() {
         initAudioContext();
-        playTone(220.00, 0.11, 'sine', 0.08, 0);
-        playTone(174.61, 0.12, 'sine', 0.07, 0.05);
+        playTone(220.00, 0.11, 'sine', 0.065, 0);
+        playTone(174.61, 0.12, 'sine', 0.06, 0.05);
     }
 
     function playGameOverSound() {
         initAudioContext();
-        playTone(523.25, 0.16, 'triangle', 0.1, 0);
-        playTone(440.00, 0.16, 'triangle', 0.1, 0.14);
-        playTone(349.23, 0.28, 'triangle', 0.11, 0.28);
+        playTone(523.25, 0.16, 'triangle', 0.085, 0);
+        playTone(440.00, 0.16, 'triangle', 0.085, 0.14);
+        playTone(349.23, 0.28, 'triangle', 0.095, 0.28);
     }
 
     function startBgm() {
@@ -642,7 +642,7 @@
             stopBgm();
         } else {
             initAudioContext();
-            playTone(659.25, 0.12, 'triangle', 0.09, 0);
+            playTone(659.25, 0.12, 'triangle', 0.075, 0);
             if (isPlaying) {
                 startBgm();
             }
